@@ -4,7 +4,9 @@
 
 ## Возможности
 
-- Автоматические SSL-сертификаты (Let's Encrypt)
+- Автоматические SSL-сертификаты (Let's Encrypt), включая wildcard (`*.domain.com`) — через DNS-01
+  challenge (Cloudflare). HTTP-01 challenge не подходит: он в принципе не может подтвердить
+  wildcard-домен, только конкретные имена.
 - Редирект HTTP → HTTPS
 - Маршрутизация трафика по лейблам Docker-контейнеров
 - Общая сеть `web` для всех проектов на сервере
@@ -38,11 +40,16 @@ chmod 600 letsencrypt/acme.json  # только Linux/Mac
 cp .env.example .env
 ```
 
-Откройте `.env` и укажите свой email для Let's Encrypt:
+Откройте `.env` и укажите свой email для Let's Encrypt и Cloudflare API-токен для DNS-01
+challenge (нужен для выпуска сертификата — в том числе wildcard):
 
 ```bash
 ACME_EMAIL=ваш@email.com
+CF_DNS_API_TOKEN=токен_с_правами_Zone:DNS:Edit
 ```
+
+Токен создаётся в Cloudflare → My Profile → API Tokens, права: `Zone:DNS:Edit` (обычно также
+`Zone:Zone:Read`) на нужную зону.
 
 ### 5. Запуск
 
@@ -72,6 +79,15 @@ services:
 networks:
   web:
     external: true
+```
+
+Для wildcard-поддоменов (например, `*.domain.com` под динамические клиентские поддомены)
+дополнительно укажите домены сертификата на роутере и используйте `HostRegexp` вместо `Host`:
+
+```yaml
+      - "traefik.http.routers.your-service.rule=HostRegexp(`^[a-z0-9-]+\\.domain\\.com$`)"
+      - "traefik.http.routers.your-service.tls.domains[0].main=domain.com"
+      - "traefik.http.routers.your-service.tls.domains[0].sans=*.domain.com"
 ```
 
 ---
